@@ -1,5 +1,5 @@
 import { readSource, recordClient } from './client-diagnostics.js';
-// Public FIS timing feed. No proxy, API key, eval, or paid data service.
+// Public FIS timing feed, relayed as-is by our own web server. No API key, eval, or paid data service.
 export function deserialize(xml) {
   if (xml.length > 2_000_000) throw new Error('Timing troppo grande');
   const envelope = xml.trim();
@@ -161,11 +161,20 @@ export function alertCandidates(state, preferences, now = Date.now()) {
       && (row.estimatedSeconds ? row.estimatedSeconds <= preferences.minutes * 60 : row.ahead < 3));
 }
 
+// FIS links the timing page as `lv-al5005.htm` (old) or `al/5005` (since
+// 2026-11). Both point to the same feed at `al5005/main.xml`.
+export function timingCode(liveUrl) {
+  const match = /^https:\/\/live\.fis-ski\.com\/(?:lv-al(\d+)\.htm|al\/(\d+))\/?$/.exec(liveUrl || '');
+  return match ? `al${match[1] || match[2]}` : null;
+}
+
 export class FisConnection {
   constructor(race, onChange, onError) {
-    const match = /^https:\/\/live\.fis-ski\.com\/lv-(al\d+)\.htm$/.exec(race.liveUrl || '');
-    if (!match) throw new Error('Timing FIS non ancora pubblicato');
-    this.base = `https://live.fis-ski.com/${match[1]}`;
+    const code = timingCode(race.liveUrl);
+    if (!code) throw new Error('Timing FIS non ancora pubblicato');
+    // FIS only allows www.fis-ski.com to read the feed from a browser (CORS),
+    // so Caddy relays exactly these files from our own domain: see deploy/Caddyfile.
+    this.base = `/fis-live/${code}`;
     this.race = race; this.onChange = onChange; this.onError = onError; this.controller = new AbortController();
     this.closed = false; this.failures = 0; this.lastMain = 0;
   }

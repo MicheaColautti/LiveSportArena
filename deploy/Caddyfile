@@ -1,0 +1,50 @@
+# Copy of /etc/caddy/Caddyfile on MikCenter. After a change:
+#   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+# FIS only lets www.fis-ski.com read its public timing feed from a browser
+# (CORS), so the site reads it from its own domain. Only the timing files
+# (main.xml and updtN.xml) are relayed, without cookies.
+(fis-live) {
+	@fislive path_regexp ^/fis-live/al[0-9]+/(main|updt[0-9]+)\.xml$
+	handle @fislive {
+		uri strip_prefix /fis-live
+		reverse_proxy https://live.fis-ski.com {
+			header_up Host {upstream_hostport}
+			header_up -Cookie
+			header_down -Set-Cookie
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+}
+
+livesportarena.ch {
+	encode zstd gzip
+	import fis-live
+	handle {
+		root * /srv/livesportarena/site
+		file_server
+	}
+}
+
+www.livesportarena.ch {
+	redir https://livesportarena.ch{uri} permanent
+}
+
+micheacolautti.ch {
+	encode zstd gzip
+	root * /srv/micheacolautti/public
+	file_server
+}
+
+www.micheacolautti.ch {
+	redir https://micheacolautti.ch{uri} permanent
+}
+
+http://83.228.240.3 {
+	encode zstd gzip
+	import fis-live
+	handle {
+		root * /srv/livesportarena/site
+		file_server
+	}
+}

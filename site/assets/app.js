@@ -12,7 +12,7 @@ import { TEAM_LOGOS, NATIONS, projectedStandings } from './preferences.js';
 import { MODULES } from './modules.js';
 import { racePreview } from './race-preview.js?v=20261109-avvisi';
 import { gameTimeline } from './game-timeline.js?v=20261109-cronaca';
-import { FisConnection, rowsForRun, alertCandidates, venueInstant, STATUS, STARTED, FINISHED } from './fis-live.js';
+import { FisConnection, rowsForRun, alertCandidates, venueInstant, STATUS, STARTED, FINISHED } from './fis-live.js?v=20261129';
 
 const paths = {
   home: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -122,6 +122,14 @@ const sourceNotice = sport => {
   return '';
 };
 
+// Since 2026-11-24 SIHF answers 403 to public requests: say the hockey data
+// are frozen instead of showing them as current. Disappears once updates resume.
+const hockeyNotice = () => {
+  const last = hockeyScores?.updatedAt;
+  if (!['stale', 'error'].includes(hockeyScores?.status) || !last || Date.now() - Date.parse(last) < 6 * 3600000) return '';
+  return `<div class="notice">${icon('info')}Dati hockey fermi al ${dateLabel(last)} alle ${clock(last)}: la SIHF ha chiuso l'accesso pubblico ai suoi dati. Risultati, classifica e statistiche delle partite successive non sono aggiornati.</div>`;
+};
+
 // Files are sprite sheets: DH, SL, giant slalom, Super-G from left to right.
 const DISCIPLINE_ART = {
   DH: {file:'DH.png', slot:0, label:'Discesa libera'},
@@ -221,7 +229,7 @@ function homePage() {
  return `<section class="home-intro"><div><div class="eyebrow">LIVE SPORT ARENA</div><h1>I tuoi sport.<br><em>Un’unica Arena.</em></h1></div><div class="home-season">Stagione <strong>${esc(data.alpine.seasonLabel || data.hockey.seasonLabel || '–')}</strong>${subscribeButton}</div></section>
  <div class="sport-entry-grid">${[['alpine','Sci alpino','Coppa del Mondo'],['hockey','Hockey','National League']].map(([id,title,sub])=>`<a class="sport-entry ${id}" href="#${id}"><div>${leagueLogo(id)}<h2>${title}</h2><span>${sub} ${icon('arrow')}</span></div></a>`).join('')}</div>
  <div class="home-dashboard"><section class="panel upcoming-events"><div class="panel-head"><h2>Prossimi eventi</h2><a class="text-button" href="#calendar">Calendario ↗</a></div>${Object.entries(groupBy(events,eventDay)).map(([day,items])=>`<div class="date-heading">${dateLabel(day,{weekday:'long'})}</div><div class="agenda-list">${items.map(agendaRow).join('')}</div>`).join('') || empty('Nessun evento in programma','')}</section>
- <aside class="home-rankings" aria-label="Classifiche"><section class="panel"><div class="panel-head"><h2>National League</h2><a class="text-button" href="#hockey/standings" aria-label="Classifica completa National League">Classifica ↗</a></div><div class="panel-body">${nl.live?liveBadge():''}${nl.rows.length?standingsTable(true):'<p class="tiny">Classifica non disponibile.</p>'}</div></section>
+ <aside class="home-rankings" aria-label="Classifiche"><section class="panel"><div class="panel-head"><h2>National League</h2><a class="text-button" href="#hockey/standings" aria-label="Classifica completa National League">Classifica ↗</a></div><div class="panel-body">${hockeyNotice()}${nl.live?liveBadge():''}${nl.rows.length?standingsTable(true):'<p class="tiny">Classifica non disponibile.</p>'}</div></section>
  <section class="panel"><div class="panel-head"><h2>Coppa del Mondo</h2><a class="text-button" href="#alpine-standings" aria-label="Classifiche complete Coppa del Mondo">Classifiche ↗</a></div><div class="panel-body">${homeCupTable('W')}${homeCupTable('M')}</div></section></aside></div>`;
 }
 function sportTabs() {
@@ -282,7 +290,7 @@ function calendarPage(alpineOnly = false) {
   if (!alpineOnly && sportSelected('hockey')) events.push(...filteredGames().map(g => ({ ...g, sport: 'hockey' })));
   events.sort(chronological);
   const listing = seasonList(events, false, !alpineOnly);
-  return `${heading(alpineOnly ? 'COPPA DEL MONDO FIS' : 'SCI ALPINO E HOCKEY', alpineOnly ? 'Sci alpino' : 'Calendario', alpineOnly ? 'Discesa · Super-G · Gigante · Slalom' : timezoneLabel, subscribeButton)}${alpineOnly || sportSelected('alpine') ? sourceNotice('alpine') : ''}${alpineOnly ? `<div class="module-banner alpine">${leagueLogo('alpine')}<strong>Coppa del Mondo</strong></div>` : ''}
+  return `${heading(alpineOnly ? 'COPPA DEL MONDO FIS' : 'SCI ALPINO E HOCKEY', alpineOnly ? 'Sci alpino' : 'Calendario', alpineOnly ? 'Discesa · Super-G · Gigante · Slalom' : timezoneLabel, subscribeButton)}${alpineOnly || sportSelected('alpine') ? sourceNotice('alpine') : ''}${!alpineOnly && sportSelected('hockey') ? hockeyNotice() : ''}${alpineOnly ? `<div class="module-banner alpine">${leagueLogo('alpine')}<strong>Coppa del Mondo</strong></div>` : ''}
   ${alpineOnly ? `${skiSeasonStats()}${alpineTabs()}` : sportTabs()}
   <section class="panel"><div class="panel-head"><h2>${alpineOnly ? 'Il programma delle gare' : 'Programma della stagione'}</h2><div class="calendar-heading-tools"><span class="tiny">${events.length} eventi</span>${!alpineOnly?`<input class="input calendar-heading-date" type="date" aria-label="Filtra il calendario per data" data-select="date" value="${esc(state.date)}">${state.date || state.sports.length?'<button class="text-button" data-action="clear-calendar">Azzera</button>':''}`:''}</div></div>${filterBar()}${listing}<div class="panel-bottom">${alpineOnly || sportSelected('alpine')?sync('alpine'):''}${!alpineOnly && sportSelected('hockey')?sync('hockey'):' '}</div></section>`;
 }
@@ -369,7 +377,7 @@ function bindSeasonList(previous) {
 
 
 function hockeyPage() {
-  return `${heading('NATIONAL LEAGUE · SVIZZERA', 'Hockey', '', `<button class="button" data-action="hockey-calendar">${icon('calendar')}Aggiungi al calendario</button>`)}<div class="module-banner hockey">${leagueLogo('hockey')}<strong>National League</strong></div>${hockeyWidgets()}
+  return `${heading('NATIONAL LEAGUE · SVIZZERA', 'Hockey', '', `<button class="button" data-action="hockey-calendar">${icon('calendar')}Aggiungi al calendario</button>`)}${hockeyNotice()}<div class="module-banner hockey">${leagueLogo('hockey')}<strong>National League</strong></div>${hockeyWidgets()}
   <div class="sport-tabs">${[['calendar', 'Stagione', 'calendar'], ['standings', 'Classifica', 'trophy'], ['stats', '🔥 Top Scorer', '']].map(([v, label, symbol]) => `<button class="chip${state.hockeyTab === v ? ' active' : ''}" data-hockey-tab="${v}">${symbol ? icon(symbol) : ''}${label}</button>`).join('')}</div>
   <section class="panel"><div class="panel-head"><div><h2>${state.hockeyTab === 'calendar' ? 'Il programma della National League' : state.hockeyTab === 'standings' ? 'Classifica generale' : '🔥 PostFinance Top Scorer'}</h2><p>Stagione ${esc(data.hockey.seasonLabel)}</p></div>${badge('NATIONAL LEAGUE')}</div>
   ${state.hockeyTab === 'calendar' ? `${filterBar()}${seasonList(filteredGames().sort(chronological), true)}` : state.hockeyTab === 'standings' ? standingsTable() : `<div class="scorer-section"><div class="scorer-toolbar"><a class="button" href="#hockey-stats">${icon('chart')}Statistiche National League ↗</a></div>${playerLeaders()}</div>`}
@@ -413,7 +421,7 @@ function predictionsPage() {
   const p = data.predictions;
   const games = data.hockey.games.filter(g => (p.gameIds || []).includes(g.id));
   const active = p.status === 'ready';
-  return `${heading('NATIONAL LEAGUE', 'Previsioni', 'Prossima giornata')}
+  return `${heading('NATIONAL LEAGUE', 'Previsioni', 'Prossima giornata')}${hockeyNotice()}
   <section class="panel"><div class="panel-head"><div><h2>${p.targetDate ? 'Partite di ' + dateLabel(p.targetDate, { weekday: 'long' }) : 'La prossima giornata'}</h2><p>${active ? `${esc(p.model)} · versione ${esc(p.version)} · elaborato ${since(p.generatedAt)}` : ''}</p></div>${badge(active ? 'PREVISIONI DISPONIBILI' : p.status === 'no_model' ? 'MODELLO NON ATTIVO' : 'IN ATTESA', active ? '' : 'muted')}</div><div class="process"><span class="${p.previousDayComplete ? 'done' : ''}">${icon(p.previousDayComplete ? 'check' : 'clock')}Giornata precedente conclusa</span><span class="next">→</span><span class="${active ? 'done' : ''}">${icon(active ? 'check' : 'spark')}Elaborazione del modello</span><span class="next">→</span><span>Nuove previsioni</span></div>
   ${!active ? `<div class="panel-body"><div class="notice">${icon('info')}${p.status === 'no_model' ? 'Previsioni non attive.' : p.status === 'error' ? 'Previsioni non disponibili per questa giornata.' : 'In attesa dei risultati completi del turno precedente.'}</div></div>` : ''}
   <div class="prediction-grid">${games.map(g => `<article class="prediction-card"><div class="match-card-meta"><span>${clock(g.start)}</span><button class="text-button" data-game="${g.id}">Partita ↗</button></div>${matchSections(g)}${matchPrediction(g)}</article>`).join('')}</div>${!games.length ? empty('Prossimo turno da definire', '') : ''}<div class="panel-bottom"><span>${timezoneLabel}</span>${active ? '<span>Probabilità stimate.</span>' : ''}</div></section>`;
@@ -487,7 +495,7 @@ function hockeyStatisticsPage() {
   const highest = [...scored].sort((a,b) => totalGoals(b)-totalGoals(a) || b.date.localeCompare(a.date)).slice(0,5);
   const matches = `<section class="panel"><div class="panel-head"><h2>Partite con più goal</h2>${icon('hockey')}</div>
     <div class="insight-list">${highest.map(g => `<button data-game="${esc(g.id)}"><span><strong>${teamName(g.home)} – ${teamName(g.away)}</strong><small>${dateLabel(g.date)} · ${totalGoals(g)} goal in gioco</small></span><b>${g.homeScore}–${g.awayScore}${g.decision ? ' ' + esc(g.decision) : ''}</b></button>`).join('') || '<p>Dati non disponibili.</p>'}</div></section>`;
-  return `${heading('NATIONAL LEAGUE','Statistiche',esc(data.hockey.seasonLabel || ''),headingLink)}
+  return `${heading('NATIONAL LEAGUE','Statistiche',esc(data.hockey.seasonLabel || ''),headingLink)}${hockeyNotice()}
     <div class="stats-strip hockey-insight-summary">${summary.map(([label,value]) => `<div class="stat"><div><strong>${value}</strong><small>${label}</small></div></div>`).join('')}</div>
     <div class="insights-grid hockey-insights">${rankings.join('')}${matches}</div>`;
 }

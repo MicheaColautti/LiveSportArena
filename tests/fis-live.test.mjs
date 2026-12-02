@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deserialize, normalise, rowsForRun, applyUpdate, alertCandidates, venueInstant } from '../site/assets/fis-live.js';
+import { deserialize, normalise, rowsForRun, applyUpdate, alertCandidates, venueInstant, timingCode } from '../site/assets/fis-live.js';
 
 const race = { date: '2026-10-25', discipline: 'GS', gender: 'M' };
 const payload = () => deserialize(readFileSync(new URL('fixtures/fis-al0001-main.xml', import.meta.url), 'utf8'));
@@ -55,4 +55,12 @@ test('first athletes can be announced before the published run start without inv
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0].runStartsIn, 120);
   assert.equal(alerts[0].estimatedSeconds, undefined);
+});
+
+test('both FIS timing link formats resolve to the same feed', () => {
+  assert.equal(timingCode('https://live.fis-ski.com/lv-al5005.htm'), 'al5005');
+  assert.equal(timingCode('https://live.fis-ski.com/al/5005'), 'al5005');
+  assert.equal(timingCode('https://live.fis-ski.com/al/0005/'), 'al0005');
+  assert.equal(timingCode('https://live.fis-ski.com/cc/5005'), null);
+  assert.equal(timingCode('https://evil.example/al/5005'), null);
 });
